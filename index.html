@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إدارة الديب - Tomas Cloud</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
+        body { font-family: 'Cairo', sans-serif; background: #0f172a; color: white; }
+        .panel { background: #1e293b; border-radius: 24px; border: 1px solid #334155; }
+        .hidden { display: none !important; }
+        input, select { background: #0f172a !important; border: 1px solid #334155 !important; color: white !important; }
+    </style>
+</head>
+<body class="p-4 md:p-10">
+
+<div id="admin-app">
+    <div id="login-ui" class="min-h-screen flex items-center justify-center">
+        <div class="w-full max-w-sm panel p-8">
+            <h2 class="text-2xl font-black text-center mb-6 text-blue-400">نظام الإدارة 🐺</h2>
+            <p class="text-center text-xs text-slate-400 mb-4">Tomas Cloud Network</p>
+            <input type="password" id="adm-pass" placeholder="كلمة السر" class="w-full p-4 rounded-xl mb-4 outline-none">
+            <button onclick="adminAuth()" class="w-full bg-blue-600 py-4 rounded-xl font-black">دخول</button>
+        </div>
+    </div>
+
+    <div id="dash" class="hidden max-w-4xl mx-auto space-y-6">
+        <div class="panel p-6 flex justify-between items-center">
+            <h1 class="font-black text-xl">لوحة التحكم السريعة</h1>
+            <button onclick="localStorage.clear();location.reload()" class="text-red-400">خروج</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="panel p-6 space-y-4">
+                <h3 class="font-bold text-blue-400">إضافة محتوى جديد</h3>
+                <input type="text" id="title" placeholder="عنوان الدرس" class="w-full p-4 rounded-xl outline-none">
+                <select id="type" onchange="toggle()" class="w-full p-4 rounded-xl outline-none">
+                    <option value="youtube">يوتيوب</option>
+                    <option value="file">رفع ملف (نفاث)</option>
+                </select>
+                <input type="text" id="url" placeholder="رابط يوتيوب" class="w-full p-4 rounded-xl outline-none">
+                <div id="file-ui" class="hidden">
+                    <input type="file" id="f-input" class="hidden" onchange="document.getElementById('f-name').innerText = this.files[0].name">
+                    <div onclick="document.getElementById('f-input').click()" class="border-2 border-dashed border-slate-700 p-6 rounded-xl text-center cursor-pointer">
+                        <i class="fas fa-cloud-upload-alt text-2xl mb-2"></i>
+                        <p id="f-name" class="text-xs text-slate-400">اختر الملف من الهاتف</p>
+                    </div>
+                </div>
+                <div id="prog-box" class="hidden">
+                    <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                        <div id="bar" class="bg-blue-500 h-full w-0 transition-all"></div>
+                    </div>
+                    <p id="prog-txt" class="text-center text-[10px] mt-1">0%</p>
+                </div>
+                <button onclick="publish()" id="pub-btn" class="w-full bg-blue-600 py-4 rounded-xl font-black">نشر فوراً</button>
+            </div>
+
+            <div class="panel p-6">
+                <h3 class="font-bold text-emerald-400 mb-4">إدارة الطلاب</h3>
+                <div id="u-list" class="space-y-2 max-h-80 overflow-y-auto"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { getDatabase, ref, set, push, onValue, update, remove } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
+    import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-storage.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-analytics.js";
+
+    // بيانات شبكتك الجديدة Tomas Cloud Network
+    const firebaseConfig = {
+        apiKey: "AIzaSyACMNwt5vZawAbdUynoOQ1pj8afiF6jFMU",
+        authDomain: "tomascloudnetwork.firebaseapp.com",
+        databaseURL: "https://tomascloudnetwork-default-rtdb.firebaseio.com",
+        projectId: "tomascloudnetwork",
+        storageBucket: "tomascloudnetwork.firebasestorage.app",
+        messagingSenderId: "1015072764315",
+        appId: "1:1015072764315:web:d589ff14f514639917b13e",
+        measurementId: "G-B07W8V4T1Y"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const analytics = getAnalytics(app);
+    const db = getDatabase(app);
+    const storage = getStorage(app);
+
+    if(localStorage.getItem('adm') === 'true') {
+        document.getElementById('login-ui').classList.add('hidden');
+        document.getElementById('dash').classList.remove('hidden');
+        loadUsers();
+    }
+
+    window.adminAuth = () => { 
+        if(document.getElementById('adm-pass').value === "deep2024") { 
+            localStorage.setItem('adm', 'true'); 
+            location.reload(); 
+        } else {
+            alert("كلمة السر خاطئة");
+        }
+    };
+
+    window.toggle = () => {
+        const t = document.getElementById('type').value;
+        document.getElementById('url').classList.toggle('hidden', t === 'file');
+        document.getElementById('file-ui').classList.toggle('hidden', t === 'youtube');
+    };
+
+    window.publish = () => {
+        const t = document.getElementById('type').value, title = document.getElementById('title').value;
+        if(!title) return alert("يرجى كتابة عنوان");
+        const btn = document.getElementById('pub-btn');
+        btn.disabled = true; btn.innerText = "جاري الحفظ...";
+
+        if(t === 'youtube') save({type:t, title, url: document.getElementById('url').value});
+        else {
+            const f = document.getElementById('f-input').files[0];
+            if(!f) return alert("اختر ملفاً");
+            document.getElementById('prog-box').classList.remove('hidden');
+            const task = uploadBytesResumable(sRef(storage, `content/${Date.now()}_${f.name}`), f);
+            task.on('state_changed', s => {
+                const p = (s.bytesTransferred / s.totalBytes) * 100;
+                document.getElementById('bar').style.width = p + '%';
+                document.getElementById('prog-txt').innerText = Math.round(p) + '%';
+            }, null, () => getDownloadURL(task.snapshot.ref).then(url => save({type:t, title, url})));
+        }
+    };
+
+    function save(o) { push(ref(db, 'content'), o).then(() => location.reload()); }
+
+    function loadUsers() {
+        onValue(ref(db, 'users'), s => {
+            const list = document.getElementById('u-list'), d = s.val();
+            list.innerHTML = "";
+            if(!d) { list.innerHTML = "<p class='text-center text-slate-500 text-xs'>لا يوجد طلاب مسجلين</p>"; return; }
+            for(let id in d) {
+                if(d[id].role === 'admin') continue;
+                const item = document.createElement('div');
+                item.className = "flex justify-between items-center bg-slate-800 p-3 rounded-xl";
+                item.innerHTML = `<div><p class="text-xs font-bold">${d[id].name || 'بدون اسم'}</p></div>
+                <div class="flex gap-2">
+                    <button onclick="toggleAct('${id}', ${d[id].active})" class="px-3 py-1 rounded text-[10px] font-bold ${d[id].active?'bg-red-900/50 text-red-400':'bg-emerald-900/50 text-emerald-400'}">${d[id].active?'إبطال':'تفعيل'}</button>
+                    <button onclick="delUser('${id}')" class="text-slate-500"><i class="fas fa-trash"></i></button>
+                </div>`;
+                list.appendChild(item);
+            }
+        });
+    }
+
+    window.toggleAct = (id, s) => update(ref(db, `users/${id}`), {active: !s});
+    window.delUser = (id) => confirm("هل أنت متأكد من حذف الطالب؟") && remove(ref(db, `users/${id}`));
+</script>
+</body>
+</html>
